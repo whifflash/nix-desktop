@@ -163,14 +163,21 @@ in
           "5"
           "6"
           "7"
+          "8"
         ];
         description = ''
-          Named, persistent niri workspaces in order. The drop-down's stash
-          workspace occupies position 1, so these start at "2" and the Nth entry
-          is bound to Mod+(N+1) -- workspace "2" is Mod+2. Keeping each name
-          equal to its index also makes niri's numeric workspace references
-          unambiguous: niri parses a numeric reference as an INDEX, not a name.
-          The app->workspace pinning rules reference "2"-"7".
+          Named, persistent niri workspaces in order. The drop-down's workspace
+          occupies position 1, so these start at "2" and the Nth entry is bound
+          to Mod+(N+1) -- workspace "2" is Mod+2. Keeping each name equal to its
+          index also makes niri's numeric workspace references unambiguous: niri
+          parses a numeric reference as an INDEX, not a name. The app->workspace
+          pinning rules reference "2"-"7".
+
+          Only DECLARED workspaces get Mod+N bindings. niri additionally keeps
+          one empty dynamic workspace past the end of the stack, which the bar
+          shows but no key reaches -- that trailing entry is normal and is how
+          new workspaces are created (reach it with j/k). Extend this list to
+          give another one a binding.
         '';
       };
     };

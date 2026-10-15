@@ -62,7 +62,7 @@ island in an otherwise modal keymap. `home/apps/zellij.nix` only retargets the t
 | `Ctrl-a` `Ctrl-a` | send a literal `Ctrl-a` through (tmux's `send-prefix`) |
 | `Ctrl-a` `\|` / `-` | split right / down (zellij's own `"` and `%` also work) |
 | `Ctrl-a` `c` / `x` | new tab / close pane |
-| `Ctrl-a` `,` / `r` | rename **tab** / rename **pane** |
+| `Ctrl-a` `,` / `r` | rename **tab** / rename **pane** — type the new name, `Enter` keeps it, `Esc` cancels |
 | `Ctrl-a` `h` `j` `k` `l` | focus pane |
 | `Ctrl-a` `H` `J` `K` `L` | resize pane (stays in mode, so repeats work like tmux's `bind -r`) |
 | `Ctrl-a` `n` / `p` | next / previous tab |

@@ -52,13 +52,19 @@
   // at once. They reuse the same #workspaces / #window CSS as sway/*. Under niri
   // this is what shows the focused workspace (per output) and window title, so
   // you can tell which screen/workspace you're on. {output} is in the tooltip.
-  // Workspaces named "1".."7" (see home/niri.nix). Show the number + an app
-  // icon: 1 terminal, 2 code, 3 web, 4 files, 5 misc, 6 chat, 7 mail. Uses the
-  // name (not niri's spatial index) so the label always matches Super+N.
+  // Declared workspaces (see home/desktop/niri.nix): "scratch" at index 1, then
+  // "2".."8". Shows the name + an app icon: scratch terminal, 2 code, 3 web,
+  // 4 files, 5 misc, 6 chat, 7 mail. Uses the NAME (not niri's spatial index)
+  // so the label always matches Super+N.
+  //
+  // Anything without an entry here gets "default" — including niri's trailing
+  // empty dynamic workspace, which always sits one past the declared stack and
+  // has no Super+N binding. That entry is normal: it is how a new workspace is
+  // created (reach it with j/k). Declaring more workspaces only shifts it.
   "niri/workspaces": {
     "format": "{value} {icon}",
     "format-icons": {
-      "1": "",
+      "scratch": "",
       "2": "",
       "3": "",
       "4": "",

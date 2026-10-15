@@ -75,15 +75,30 @@ let
             // (zellij's tmux mode ships " and % for these; both now work.)
             bind "|" { NewPane "Right"; SwitchToMode "Normal"; }
             bind "-" { NewPane "Down"; SwitchToMode "Normal"; }
+            // `,` renames the TAB (= tmux rename-window); panes have no tmux
+            // equivalent, so `r` renames the focused pane. Both are DECLARED
+            // rather than inherited: zellij's own tmux-mode `,` omits the
+            // `TabNameInput 0` that its Tab-mode `r` has, so typing APPENDED to
+            // the old name ("Tab #1" -> "Tab #1foo"). The `0` clears it first —
+            // the same thing zellij's Pane-mode `c` does with PaneNameInput.
+            bind "," { SwitchToMode "RenameTab"; TabNameInput 0; }
+            bind "r" { SwitchToMode "RenamePane"; PaneNameInput 0; }
             // Resize, which zellij's tmux mode omits entirely. Stays in Tmux
             // mode so repeats work like tmux's `bind -r`.
-            // `,` renames the TAB (zellij's default, = tmux rename-window).
-            // Panes have no tmux equivalent, so `r` renames the focused pane.
-            bind "r" { SwitchToMode "RenamePane"; }
             bind "H" { Resize "Increase Left"; }
             bind "J" { Resize "Increase Down"; }
             bind "K" { Resize "Increase Up"; }
             bind "L" { Resize "Increase Right"; }
+        }
+        // Esc cancels a rename (restoring the old name) and drops back to
+        // Normal. Zellij's default lands in Tab/Pane mode instead — the modal
+        // home of its own rename keys, but a mode a tmux-prefix user never
+        // entered, where the next `n`/`x` silently opens or closes a tab.
+        renametab {
+            bind "Esc" { UndoRenameTab; SwitchToMode "Normal"; }
+        }
+        renamepane {
+            bind "Esc" { UndoRenamePane; SwitchToMode "Normal"; }
         }
     ${lib.optionalString (cfg.freeShellKeys != [ ]) ''
 
