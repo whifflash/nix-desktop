@@ -30,12 +30,12 @@ read anything else from the host.
 | `dynamic.desktop.terminal` | package, `pkgs.alacritty` | — | |
 | `dynamic.desktop.keyboard.{layout,variant,options}` | str, `us`/``/`` | `[desktop] keyboardLayout/Variant/Options` | applied to Sway and niri |
 | `dynamic.desktop.touchpad.tap` | bool, `true` | `[desktop] touchpadTap` | |
-| `dynamic.desktop.scratchpad.{command,title,appId}` | tmux `scratch` session | `[desktop] scratchpadCommand` | the drop-down terminal (Mod+i) |
+| `dynamic.desktop.scratchpad.{command,title,key,appId,workspace}` | zellij `scratch` session, key `i`, niri workspace `1` | `[desktop] scratchpadCommand/Key` | the zellij terminal (Mod+i): Sway scratchpad; on niri a tiled window pinned to workspace 1 |
 | `dynamic.desktop.waybar.vpn.{wg,ovpn}` | nullOr str, `null` | `[desktop] waybarVpnWg/Ovpn` | NM connection names; null omits the toggle |
 | `dynamic.desktop.waybar.displayProfiles.{docked,laptop}` | nullOr str, `null` | `[desktop] waybarDisplayDocked/Laptop` | kanshi profile names; needs `kanshi.config` |
 | `dynamic.desktop.kanshi.config` | nullOr path, `null` | — (nix path) | machine-specific profiles; null = no kanshi |
 | `dynamic.desktop.niri.outputs` | lines, `` | — (nix path via `readFile`) | raw KDL `output {}` blocks |
-| `dynamic.desktop.niri.workspaces` | list, `1`–`7` | — | |
+| `dynamic.desktop.niri.workspaces` | list, `1`–`8` | — | Nth entry = Mod+N; keep name == position |
 | `dynamic.gopass.{stores,defaultStore}` | list/str, `~/.password-store` | `[gopass] stores/defaultStore` | all stores are searched by the bridge + SSH askpass |
 | `dynamic.gopass.browserBridge.enable` | bool, `true` | — | installs gopassbridge into enabled `programs.firefox` / `programs.chromium` |
 | `services.repo-sync.instances.<name>.{forge,baseUrl,destDir,environmentFile,sshHost,sshPort,intervalSec,randomizedDelaySec,logLevel,stateDir,enable}` | see module | `[repoSync.<name>] …` | `environmentFile` exports `TOKEN=…` at run time |

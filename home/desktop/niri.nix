@@ -35,80 +35,64 @@ let
     lib.optionalString (wp.enable && wp.dir != null)
       ''spawn-at-startup "${pkgs.swaybg}/bin/swaybg" "-i" "${toString wp.dir}/${wp.file}" "-m" "${wp.mode}"'';
 
-  # Named workspaces, in order, starting at "2" — the drop-down's stash
-  # workspace is declared FIRST and permanently occupies position 1.
+  # Named workspaces "1".."8", in order; the Nth is Mod+N / Mod+Shift+N.
   #
-  # That offset is load-bearing, not cosmetic. niri parses a NUMERIC workspace
-  # reference as an INDEX, not a name, so `focus-workspace "6"` means "index 6".
-  # With the stash pinned at index 1, workspace "2" sits at index 2, "3" at
-  # index 3, and so on — name and index agree, so a numeric reference resolves
-  # to the same workspace under either reading. (Adding the stash while the list
-  # still began at "1" broke that agreement by one, which is what made every
-  # drop-down toggle walk one workspace further down.)
-  #
-  # Bindings are Mod+(position + 1), so the first entry is Mod+2. Mod+1 is bound
-  # separately, in the binds block, to the drop-down's workspace — it sits at
-  # index 1, so it gets the key that matches its position.
+  # Each name equals its position, and that is load-bearing: niri parses a
+  # NUMERIC workspace reference as an INDEX, not a name, so `focus-workspace
+  # "6"` means "index 6". With name == index both readings land on the same
+  # workspace. (A non-numeric workspace declared in front of the list once broke
+  # that agreement by one, which made every drop-down toggle walk one workspace
+  # further down.)
   workspaces = cfg.niri.workspaces;
   wsDecls = lib.concatStringsSep "\n    " (map (n: ''workspace "${n}"'') workspaces);
   wsFocus = lib.concatStringsSep "\n" (
-    lib.imap1 (i: n: ''Mod+${toString (i + 1)} { focus-workspace "${n}"; }'') workspaces
+    lib.imap1 (i: n: ''Mod+${toString i} { focus-workspace "${n}"; }'') workspaces
   );
   wsMove = lib.concatStringsSep "\n" (
-    lib.imap1 (i: n: ''Mod+Shift+${toString (i + 1)} { move-column-to-workspace "${n}"; }'') workspaces
+    lib.imap1 (i: n: ''Mod+Shift+${toString i} { move-column-to-workspace "${n}"; }'') workspaces
   );
 
   xkbVariant = lib.optionalString (cfg.keyboard.variant != "") ''variant "${cfg.keyboard.variant}"'';
   xkbOptions = lib.optionalString (cfg.keyboard.options != "") ''options "${cfg.keyboard.options}"'';
   touchpadTap = lib.optionalString cfg.touchpad.tap "tap";
 
-  # Drop-down ("quake") terminal for niri. niri has no native scratchpad, so the
-  # terminal lives PERMANENTLY on its own named workspace
-  # (scratchpad.workspace) and the toggle just moves FOCUS there and back.
+  # The "drop-down" terminal on niri is a NORMAL TILED window pinned to
+  # scratchpad.workspace (workspace 1), exactly like the app pins below.
   #
-  # It never moves between workspaces. That is the whole point: a window that is
-  # summoned into your current workspace and then removed necessarily disturbs
-  # that workspace's focus — niri has to pick a new focus target when it leaves,
-  # and that is not where you were. Earlier designs moved the window (first
-  # ephemeral: closed on hide; then parked on a stash workspace) and both
-  # perturbed focus, so using the drop-down silently changed which window you
-  # were on. Focusing a workspace and returning with focus-workspace-previous
-  # cannot do that: niri restores each workspace's own focused window.
+  # niri has no scratchpad: no hidden workspace, nothing that shows one window
+  # over every workspace. Each emulation fails one of two ways. Moving the
+  # window between workspaces (our earlier designs; nirius' scratchpad-toggle)
+  # disturbs the focus of the workspace it leaves. Keeping it floating puts it
+  # above every tiled window, so keyring and askpass prompts opened BEHIND it.
+  # A layer-shell quick terminal (Ghostty, kitty) bypasses niri entirely, but
+  # layer surfaces sit above all windows too — the same prompt problem.
   #
-  # Ephemeral was abandoned for a second reason worth keeping: closing the
-  # terminal detached tmux/zellij, and a fresh client attach made the terminal
-  # re-enumerate its 256-colour palette (OSC 4), leaking `rgb:…` fragments into
-  # panes. One long-lived client avoids that entirely.
-  #
-  # Cost: named workspaces always exist, so it shows in workspace navigation —
-  # and it is declared FIRST on purpose (see the wsDecls comment).
+  # Mod+<scratchpad.key> jumps to the terminal (relaunching it if it was
+  # closed); pressed again while on it, it returns with focus-workspace-previous.
+  # It is also spawned at startup, so it is simply there on workspace 1.
   dropdownAppId = cfg.scratchpad.appId;
-  scratchWs = cfg.scratchpad.workspace;
+  termWs = cfg.scratchpad.workspace;
   dropdownTerm = pkgs.writeShellScript "niri-dropdown-term" ''
     set -euo pipefail
     app_id="${dropdownAppId}"
-    ws="${scratchWs}"
+    jq=${pkgs.jq}/bin/jq
 
-    # Launch on first use. The window-rule opens it on $ws, floating and sized,
-    # so nothing here has to place it. Backgrounded (not exec'd) so we still run
-    # the focus step below and the user lands on it immediately.
-    launched=false
-    if ! niri msg -j windows |
-         ${pkgs.jq}/bin/jq -e --arg a "$app_id" 'any(.[]; .app_id == $a)' >/dev/null; then
+    # Not running (first use, or closed with Mod+Q) → launch. The window rule
+    # opens it on its workspace; we only follow it there.
+    if ! id=$(niri msg -j windows |
+         "$jq" -er --arg a "$app_id" 'first(.[] | select(.app_id == $a) | .id)'); then
       ${term} --class "$app_id" -e ${cfg.scratchpad.command} &
-      launched=true
+      niri msg action focus-workspace "${termWs}"
+      exit 0
     fi
 
-    cur=$(niri msg -j workspaces |
-      ${pkgs.jq}/bin/jq -r '.[] | select(.is_focused) | .name // empty')
-
-    # Already there → go back where you came from. niri's own back-and-forth,
-    # the same primitive Mod+Space uses. Never fires right after a launch, or
-    # you would be thrown off the terminal you just asked for.
-    if [ "$cur" = "$ws" ] && [ "$launched" = false ]; then
+    # On it already → back where you came from (Mod+Space's primitive).
+    # Otherwise focus the WINDOW rather than its workspace, so this lands on the
+    # terminal even when something else on that workspace holds focus.
+    if [ "$(niri msg -j focused-window | "$jq" -r '.id // empty')" = "$id" ]; then
       niri msg action focus-workspace-previous
     else
-      niri msg action focus-workspace "$ws"
+      niri msg action focus-window --id "$id"
     fi
   '';
 
@@ -161,15 +145,12 @@ let
 
     // Persistent named workspaces. Apps pin here via the window-rules below;
     // Super+N focus them, Super+Shift+N send a column.
-    // Parking spot for the drop-down terminal (see dropdownTerm). Declared
-    // FIRST so it permanently holds index 1, which keeps every numbered
-    // workspace's name equal to its index (see the wsDecls comment above). It
-    // gets no Mod+N binding of its own.
-    workspace "${scratchWs}"
     ${wsDecls}
 
     spawn-at-startup "${pkgs.waybar}/bin/waybar"
     spawn-at-startup "${pkgs.xwayland-satellite}/bin/xwayland-satellite"
+    // The pinned terminal (see dropdownTerm), so it is there from login on.
+    spawn-at-startup "${dropdownTerm}"
 
     // Desktop wallpaper via swaybg — same image + mode Sway uses. Present only
     // when dynamic.wallpaper is enabled.
@@ -194,24 +175,19 @@ let
         }
     }
 
-    // Drop-down terminal (Mod+<scratchpad.key>): floating, ~70%×60%, anchored to the top of the
-    // screen (quake style). Matched by the app-id the terminal is launched with in
-    // the toggle script (dropdownTerm). Only this window is floated.
-    window-rule {
-        match app-id="^${dropdownAppId}$"
-        open-on-workspace "${scratchWs}"
-        open-floating true
-        default-column-width { proportion 0.7; }
-        default-window-height { proportion 0.6; }
-        default-floating-position x=0 y=0 relative-to="top"
-    }
-
     // ── App → workspace pinning ────────────────────────────────────────────
     // Whenever one of these apps opens it lands on its named workspace, however
     // it was launched. app-id is a case-insensitive regex; if one doesn't match,
     // check the real id with:  niri msg -j windows | jq -r '.[].app_id'
-    // Terminals are deliberately NOT pinned — they open on whatever workspace
-    // you are on. (The drop-down has its own floating rule above regardless.)
+    // Plain terminals (Mod+Return) are deliberately NOT pinned — they open on
+    // whatever workspace you are on. Only the zellij terminal is.
+    //
+    // The zellij terminal (Mod+<scratchpad.key>), matched by the app-id it is
+    // launched with in dropdownTerm. Tiled, NOT floating: see dropdownTerm.
+    window-rule {
+        match app-id="^${dropdownAppId}$"
+        open-on-workspace "${termWs}"
+    }
     window-rule {
         match app-id="(?i)zed"
         open-on-workspace "2"
@@ -239,7 +215,7 @@ let
         Mod+P hotkey-overlay-title="Password launcher" { spawn "sh" "-lc" "gopass-launcher"; }
         Mod+Shift+P hotkey-overlay-title="Password store switcher" { spawn "sh" "-lc" "gopass-switcher"; }
         Mod+Shift+T hotkey-overlay-title="Theme switcher" { spawn "sh" "-lc" "theme-switcher"; }
-        Mod+${lib.toUpper cfg.scratchpad.key} hotkey-overlay-title="Drop-down terminal" { spawn "${dropdownTerm}"; }
+        Mod+${lib.toUpper cfg.scratchpad.key} hotkey-overlay-title="Jump to zellij terminal / back" { spawn "${dropdownTerm}"; }
 
         Mod+Q { close-window; }
         Mod+Shift+X hotkey-overlay-title="Lock screen" { spawn "${pkgs.swaylock-effects}/bin/swaylock" "-f"; }
@@ -286,11 +262,6 @@ let
         Mod+Minus { set-column-width "-10%"; }
         Mod+Equal { set-column-width "+10%"; }
 
-    // Workspace 1 IS the drop-down's workspace, so Mod+1 reaches it like every
-    // other Mod+N. The generated binds below start at Mod+2 for that reason.
-    // Mod+Shift+1 is deliberately absent: this workspace is the terminal's home,
-    // not somewhere to fling columns.
-    Mod+1 hotkey-overlay-title="Terminal workspace" { focus-workspace "${scratchWs}"; }
     ${wsFocus}
     ${wsMove}
 

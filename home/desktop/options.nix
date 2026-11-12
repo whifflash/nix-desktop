@@ -91,20 +91,20 @@ in
       appId = mkOption {
         type = types.str;
         default = "dropdown-term";
-        description = "app-id niri matches to float and place the drop-down window.";
+        description = "app-id niri matches to pin the zellij terminal to its workspace.";
       };
       workspace = mkOption {
         type = types.str;
-        default = "scratch";
+        default = "1";
         description = ''
-          niri workspace the drop-down terminal permanently lives on. The toggle
-          focuses this workspace and returns with focus-workspace-previous; the
-          window itself never moves, which is what keeps it from disturbing the
-          focus of whatever workspace you were on.
+          niri workspace the zellij terminal is pinned to: an ordinary TILED
+          window there, like any other app pin, spawned at startup. Mod+<key>
+          jumps to it and back. Must be one of `niri.workspaces`, or niri opens
+          the window wherever you are.
 
-          Named workspaces always exist, so this one appears in workspace
-          navigation. Declare it FIRST (niri.nix does) so the numbered
-          workspaces keep name == index and numeric references stay unambiguous.
+          niri has no scratchpad, and floating the terminal put it above every
+          tiled window, so keyring/askpass prompts opened behind it — hence a
+          plain pin (see home/desktop/niri.nix).
 
           Unused under Sway, which has a real scratchpad.
         '';
@@ -157,6 +157,7 @@ in
       workspaces = mkOption {
         type = types.listOf types.str;
         default = [
+          "1"
           "2"
           "3"
           "4"
@@ -166,12 +167,11 @@ in
           "8"
         ];
         description = ''
-          Named, persistent niri workspaces in order. The drop-down's workspace
-          occupies position 1, so these start at "2" and the Nth entry is bound
-          to Mod+(N+1) -- workspace "2" is Mod+2. Keeping each name equal to its
-          index also makes niri's numeric workspace references unambiguous: niri
-          parses a numeric reference as an INDEX, not a name. The app->workspace
-          pinning rules reference "2"-"7".
+          Named, persistent niri workspaces in order; the Nth entry is bound to
+          Mod+N. Keep each name equal to its position: niri parses a numeric
+          workspace reference as an INDEX, not a name, so name == index keeps
+          numeric references unambiguous. The app->workspace pinning rules
+          reference "1"-"7" ("1" is the zellij terminal, scratchpad.workspace).
 
           Only DECLARED workspaces get Mod+N bindings. niri additionally keeps
           one empty dynamic workspace past the end of the stack, which the bar

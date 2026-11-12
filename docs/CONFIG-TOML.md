@@ -25,7 +25,7 @@ keyboardLayout      = "us"
 keyboardVariant     = ""
 keyboardOptions     = ""                   # e.g. "caps:super,terminate:ctrl_alt_bksp"
 touchpadTap         = true
-scratchpadCommand   = ""                   # "" = persistent tmux "scratch" session
+scratchpadCommand   = ""                   # "" = persistent zellij "scratch" session
 waybarVpnWg         = ""                   # NetworkManager connection name; "" = no button
 waybarVpnOvpn       = ""
 waybarDisplayDocked = ""                   # kanshi profile names; "" = no display buttons

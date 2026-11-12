@@ -5,7 +5,8 @@ machine repo so the code lives in exactly one place:
 
 - **Wayland desktop shell** — Sway and niri (both may be enabled; the greeter offers a chooser),
   Waybar (window count, VPN toggles, kanshi display buttons), swaync notifications, swaylock,
-  kanshi, flameshot, a zellij-backed drop-down terminal.
+  kanshi, flameshot, a zellij-backed terminal on Mod+i (Sway's scratchpad; on niri, which has
+  none, a tiled window pinned to workspace 1).
 - **Token theming with a runtime switcher** — one palette (`home/themes/palettes/*.nix`) drives
   Sway colours, Waybar, wofi, swaync, alacritty, zellij, zed, GTK and Stylix; `theme-switcher`
   flips all of them live without a rebuild.
