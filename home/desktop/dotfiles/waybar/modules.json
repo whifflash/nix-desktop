@@ -223,11 +223,14 @@
       "default": ["", "", ""]
     },
     "tooltip-format": "{desc}: {volume}%",
-    "on-click": "pavucontrol",
-    "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+    // Same clicks as the mic below: left toggles mute, right opens pavucontrol
+    // on its Output Devices tab (-t is 1-based: 3 = Output, 4 = Input).
+    "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+    "on-click-right": "pavucontrol -t 3"
   },
   // Microphone (default source): mic glyph + input level when live; a red
-  // mic-slash + "off" when muted. Left-click toggles mute, scroll adjusts gain.
+  // mic-slash + "off" when muted. Left-click toggles mute, right-click opens
+  // pavucontrol on Input Devices, scroll adjusts gain.
   "pulseaudio#mic": {
     "format": "{format_source}",
     "format-source": " {volume}%",
@@ -236,7 +239,7 @@
     "on-scroll-up": "wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SOURCE@ 3%+",
     "on-scroll-down": "wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 3%-",
     "on-click": "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle",
-    "on-click-right": "pavucontrol"
+    "on-click-right": "pavucontrol -t 4"
   },
   "backlight": {
     "device": "backlight",

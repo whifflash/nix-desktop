@@ -185,12 +185,15 @@
   background: @bg;
   color: @fg;
 }
+/* Anything switched OFF in the bar is @error red: muted speaker, muted mic,
+ * notifications on Do-Not-Disturb — one colour for one meaning. */
 #pulseaudio.muted {
-  color: @muted;
+  color: @error;
 }
 /* Microphone module (pulseaudio#mic): normal fg, red when the mic is muted.
  * Placed after #pulseaudio.muted so the mic keeps its colour even while the
- * speaker sink is muted. */
+ * speaker sink is muted (waybar puts the sink's .muted class on BOTH
+ * pulseaudio modules; the mic's own state is .source-muted). */
 #pulseaudio.mic {
   color: @fg;
 }
@@ -214,10 +217,10 @@
 }
 
 /* Notification toggle (swaync) — colors come from the active theme palette.
- * Enabled  -> @fg     (theme foreground, i.e. your "white")
- * Muted/DnD -> @muted (theme grey)
+ * Enabled   -> @fg    (theme foreground, i.e. your "white")
+ * Muted/DnD -> @error (theme red, like the muted speaker/mic above)
  * The subtle @accent2 tint just flags unread notifications while enabled;
- * drop that rule if you want a plain white<->grey toggle. */
+ * drop that rule if you want a plain white<->red toggle. */
 #custom-notifications {
   background: @bg;
   color: @fg;
@@ -229,7 +232,7 @@
 #custom-notifications.dnd-notification,
 #custom-notifications.dnd-inhibited-none,
 #custom-notifications.dnd-inhibited-notification {
-  color: @muted;
+  color: @error;
 }
 
 /* Display-profile toggles (kanshi) — two icon buttons pinned to the top-left.

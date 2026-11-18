@@ -50,6 +50,15 @@ let
     shared_except "${shellKeyModes.${k}}" "locked" { unbind "${k}"; }
   '') cfg.freeShellKeys;
 
+  # `c` with an explicit cwd. Without one, zellij opens a new tab in the
+  # FOCUSED PANE's current directory (pty.rs fill_cwd), so tabs kept starting in
+  # whatever repo you were in. Splits are untouched and still inherit it.
+  # `default_cwd` is no substitute: on 0.45.1 it only places the session's FIRST
+  # pane — new tabs still followed the focused pane (checked in a live session).
+  newTabBind = lib.optionalString (
+    cfg.newTabCwd != ""
+  ) ''bind "c" { NewTab { cwd "${cfg.newTabCwd}"; }; SwitchToMode "Normal"; }'';
+
   # Keybinds must go in extraConfig as raw KDL: home-manager's `settings` runs
   # through toKDL, which cannot express bind blocks (nix-community/home-manager#4659).
   # `keybinds` MERGES with zellij's defaults unless clear-defaults=true, so this
@@ -75,6 +84,7 @@ let
             // (zellij's tmux mode ships " and % for these; both now work.)
             bind "|" { NewPane "Right"; SwitchToMode "Normal"; }
             bind "-" { NewPane "Down"; SwitchToMode "Normal"; }
+            ${newTabBind}
             // `,` renames the TAB (= tmux rename-window); panes have no tmux
             // equivalent, so `r` renames the focused pane. Both are DECLARED
             // rather than inherited: zellij's own tmux-mode `,` omits the
@@ -223,6 +233,18 @@ in
           determines the control byte sent when the prefix is pressed twice.
         '';
       };
+    };
+
+    newTabCwd = lib.mkOption {
+      type = lib.types.str;
+      default = config.home.homeDirectory;
+      defaultText = lib.literalExpression "config.home.homeDirectory";
+      example = "";
+      description = ''
+        Directory a new tab (prefix `c`) starts in. "" restores zellij's own
+        behaviour: the focused pane's current directory. Splits inherit the
+        focused pane's directory either way. Needs `tmuxMode.enable`.
+      '';
     };
 
     freeShellKeys = lib.mkOption {

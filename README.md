@@ -62,14 +62,14 @@ island in an otherwise modal keymap. `home/apps/zellij.nix` only retargets the t
 | `Ctrl-a` | enter tmux mode (zellij's own trigger is `Ctrl-b`) |
 | `Ctrl-a` `Ctrl-a` | send a literal `Ctrl-a` through (tmux's `send-prefix`) |
 | `Ctrl-a` `\|` / `-` | split right / down (zellij's own `"` and `%` also work) |
-| `Ctrl-a` `c` / `x` | new tab / close pane |
+| `Ctrl-a` `c` / `x` | new tab (starts in `~`; splits keep the pane's directory) / close pane |
 | `Ctrl-a` `,` / `r` | rename **tab** / rename **pane** — type the new name, `Enter` keeps it, `Esc` cancels |
 | `Ctrl-a` `h` `j` `k` `l` | focus pane |
 | `Ctrl-a` `H` `J` `K` `L` | resize pane (stays in mode, so repeats work like tmux's `bind -r`) |
 | `Ctrl-a` `n` / `p` | next / previous tab |
 | `Ctrl-a` `z` / `d` | fullscreen / detach |
 
-Tuning: `dynamic.zellij.tmuxMode.prefix`, `.freeShellKeys`, `.bar`
+Tuning: `dynamic.zellij.tmuxMode.prefix`, `.newTabCwd`, `.freeShellKeys`, `.bar`
 (`default` | `compact` | `none`).
 
 ### Ctrl keys zellij claims — and why we hand them back
