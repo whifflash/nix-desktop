@@ -6,7 +6,7 @@
 
 usage() {
   cat <<'EOF'
-Usage: smime-cert-from-mbox [-o DIR] MAILFILE...
+Usage: smime-cert-from-mbox [-o DIR] [-k KEY] MAILFILE...
 
 Save the signer's S/MIME certificate from signed emails, ready to import into a
 mail client as a contact ("People") certificate.
@@ -17,6 +17,13 @@ MAILFILE is an mbox or a single .eml message; every message in it is checked.
 
 Options:
   -o DIR   write the certificates to DIR (default: the current directory)
+  -k KEY   your own private key, to open mail that is encrypted as well as
+           signed: the signature is inside the encryption. A PKCS#12 backup
+           (.p12/.pfx) or a PEM key; the passphrase is asked once (the
+           SMIME_KEY_PASSPHRASE variable overrides, for scripts).
+             Evolution:   Preferences → Certificates → Your Certificates → Backup
+             Thunderbird: Manage Certificates → Your Certificates → Backup
+           Delete that backup again afterwards.
   -h       show this help
 
 Each certificate is written as <email>.pem, and its subject, issuer, validity
@@ -64,6 +71,66 @@ split_pem() {
   ' "$1"
 }
 
+# CMS content type of an S/MIME message (pkcs7-signedData, pkcs7-envelopedData,
+# id-smime-ct-authEnvelopedData, …); empty if it is not S/MIME at all. awk stops
+# at the first match, cutting short a -print that would dump the whole payload;
+# the SIGPIPE that gives openssl is expected, hence the `|| true`.
+cms_type() {
+  openssl cms -cmsout -print -noout -inform SMIME -in "$1" 2>/dev/null |
+    awk '/contentType:/ { print $2; exit }' || true
+}
+
+# Passphrases reach openssl on a file descriptor (-passin fd:3), never on the
+# command line.
+#
+# Everything that reads the -k key loads OpenSSL's legacy provider too: .p12
+# backups from NSS-based clients often use RC2-40/3DES, which OpenSSL 3 refuses
+# otherwise ("unsupported") — a right passphrase would look wrong.
+legacy=(-provider default -provider legacy)
+
+# True if the -k key opens with passphrase $1 (a PEM/DER key or a PKCS#12).
+key_opens() {
+  openssl pkey "${legacy[@]}" -in "$key" -noout -passin fd:3 3<<<"$1" 2>/dev/null ||
+    openssl pkcs12 "${legacy[@]}" -in "$key" -noout -passin fd:3 3<<<"$1" 2>/dev/null
+}
+
+# Make sure key_pass opens the -k key: tried as known so far (none at all
+# unless SMIME_KEY_PASSPHRASE is set — a PEM key may have none), else asked on
+# the terminal once. The outcome is remembered for the remaining messages.
+unlock_key() {
+  case $key_state in
+  open) return 0 ;;
+  failed) return 1 ;;
+  esac
+  key_state=failed
+  if key_opens "${key_pass-}"; then
+    key_state=open
+    return 0
+  fi
+  if [ -n "${key_pass+set}" ]; then
+    echo "smime-cert-from-mbox: the passphrase does not open $key" >&2
+    return 1
+  fi
+  if ! (: </dev/tty) 2>/dev/null; then
+    echo "smime-cert-from-mbox: $key needs a passphrase, but there is no terminal to ask on; set SMIME_KEY_PASSPHRASE" >&2
+    return 1
+  fi
+  IFS= read -rs -p "Passphrase for $key: " key_pass </dev/tty || key_pass=""
+  echo >&2
+  if ! key_opens "$key_pass"; then
+    echo "smime-cert-from-mbox: wrong passphrase for $key" >&2
+    return 1
+  fi
+  key_state=open
+}
+
+# Decrypt message $1 to $2 with the unlocked key. The plaintext stays in $work
+# (mode 0700), which is removed on exit.
+decrypt() {
+  openssl cms -decrypt "${legacy[@]}" -inform SMIME -in "$1" -inkey "$key" -passin fd:3 \
+    -out "$2" 3<<<"${key_pass-}" 2>/dev/null
+}
+
 fingerprint() {
   local fp
   fp=$(openssl x509 -in "$1" -noout -fingerprint -sha256 2>/dev/null) || return 1
@@ -105,15 +172,45 @@ save_cert() {
   fi
 }
 
-# Find and save the signer certificate(s) of one message.
+# Find and save the signer certificate(s) of one message. $3 is the nesting
+# depth: an encrypted message is decrypted and its content processed again.
 process_message() {
-  local msg=$1 label=$2 d try bundle="" status="" c bc
+  local msg=$1 label=$2 depth=${3:-0} d ct try bundle="" status="" c bc
   d=$(mktemp -d "$work/msg.XXXXXX")
 
-  if ! openssl cms -cmsout -inform SMIME -in "$msg" -noout 2>/dev/null; then
-    echo "$label: not an S/MIME message, skipped"
+  ct=$(cms_type "$msg")
+  case $ct in
+  "")
+    if [ "$depth" -gt 0 ]; then
+      echo "$label: encrypted but not signed, so no certificate inside"
+    else
+      echo "$label: not an S/MIME message, skipped"
+    fi
     return 0
-  fi
+    ;;
+  *EnvelopedData | *envelopedData)
+    # Encrypted (signed-then-encrypted is the usual order): any signature and
+    # its certificate are inside, unreadable without the recipient's key.
+    if [ -z "$key" ]; then
+      echo "$label: encrypted; the signature is inside, pass your own key with -k to open it"
+      return 0
+    fi
+    if [ "$depth" -ge 2 ]; then
+      echo "$label: encrypted more than twice over, skipped"
+      return 0
+    fi
+    if ! unlock_key; then
+      echo "$label: encrypted, and $key could not be opened, skipped"
+      return 0
+    fi
+    if ! decrypt "$msg" "$d/decrypted.eml"; then
+      echo "$label: could not decrypt: not encrypted to $key"
+      return 0
+    fi
+    process_message "$d/decrypted.eml" "$label (decrypted)" $((depth + 1))
+    return 0
+    ;;
+  esac
 
   # -noverify skips the certificate CHAIN check (whose CA vouches for it), not
   # the signature: success means this message was signed with the key of the
@@ -136,7 +233,7 @@ process_message() {
       bundle=$d/embedded.pem status="signature NOT verified"
       echo "$label: signature does not verify; using the certificates embedded in the message"
     else
-      echo "$label: S/MIME but carries no certificate (encrypted rather than signed?), skipped"
+      echo "$label: signed, but the signature carries no certificate, skipped"
       return 0
     fi
   else
@@ -155,10 +252,11 @@ process_message() {
   done
 }
 
-outdir=.
-while getopts ':o:h' opt; do
+outdir=. key="" key_state=""
+while getopts ':o:k:h' opt; do
   case $opt in
   o) outdir=$OPTARG ;;
+  k) key=$OPTARG ;;
   h)
     usage
     exit 0
@@ -175,6 +273,8 @@ fi
 for f in "$@"; do
   [ -f "$f" ] && [ -r "$f" ] || die "cannot read $f"
 done
+if [ -n "$key" ] && ! [ -r "$key" ]; then die "cannot read key $key"; fi
+if [ -n "${SMIME_KEY_PASSPHRASE+set}" ]; then key_pass=$SMIME_KEY_PASSPHRASE; fi
 mkdir -p -- "$outdir"
 
 work=$(mktemp -d)

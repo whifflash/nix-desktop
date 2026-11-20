@@ -18,7 +18,8 @@ runCommand "smime-cert-from-mbox-test" { nativeBuildInputs = [ openssl ]; } ''
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
     -keyout ca.key -out ca.pem -days 2 -subj "/CN=Test CA" \
     -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign 2>/dev/null
-  for who in alice bob; do
+  # me + carol are recipients of the encrypted fixtures below.
+  for who in alice bob me carol; do
     openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
       -keyout $who.key -out $who.csr -subj "/CN=$who" 2>/dev/null
     printf 'basicConstraints=CA:FALSE\nkeyUsage=digitalSignature\nextendedKeyUsage=emailProtection\nsubjectAltName=email:%s@example.org\n' \
@@ -58,9 +59,24 @@ runCommand "smime-cert-from-mbox-test" { nativeBuildInputs = [ openssl ]; } ''
     fail "fixture: escaped message should not verify as-is"
   fi
 
-  run() {
-    env -i PATH=/var/empty HOME="$PWD" TMPDIR="$TMPDIR" \
-      ${smime-cert-from-mbox}/bin/smime-cert-from-mbox "$@"
+  # Signed THEN encrypted (the usual order), to me and carol: the signature
+  # and alice's certificate are only reachable after decryption.
+  openssl cms -encrypt -aes-256-cbc -in alice.eml -recip me.pem -recip carol.pem \
+    -from alice@example.org -to me@example.org -subject encrypted -out encsigned.eml
+  openssl cms -encrypt -aes-256-cbc -in alice.eml -recip carol.pem -out notforme.eml
+  printf 'not signed, only encrypted\n' >secret.txt
+  openssl cms -encrypt -aes-256-cbc -text -in secret.txt -recip me.pem -out encplain.eml
+  openssl pkcs12 -export -in me.pem -inkey me.key -passout pass:pw -out me.p12
+  # RC2-40/3DES, as NSS-based clients have long exported: needs the legacy provider.
+  openssl pkcs12 -export -legacy -in me.pem -inkey me.key -passout pass:pw -out me-legacy.p12
+
+  script=${smime-cert-from-mbox}/bin/smime-cert-from-mbox
+  run() { env -i PATH=/var/empty HOME="$PWD" TMPDIR="$TMPDIR" "$script" "$@"; }
+  # runp PASSPHRASE ARGS… — as run, with SMIME_KEY_PASSPHRASE set
+  runp() {
+    local pass=$1
+    shift
+    env -i PATH=/var/empty HOME="$PWD" TMPDIR="$TMPDIR" SMIME_KEY_PASSPHRASE="$pass" "$script" "$@"
   }
 
   # ── 1. mbox: escaped detached signature, unsigned mail, opaque signature ──
@@ -88,7 +104,33 @@ runCommand "smime-cert-from-mbox-test" { nativeBuildInputs = [ openssl ]; } ''
   [ "$(grep -c 'already saved' log4)" -eq 2 ] || fail "re-run should report already saved"
   [ "$(ls out1 | wc -l)" -eq 2 ] || fail "re-run duplicated certificates"
 
-  # ── 5. CLI contract ──
+  # ── 5. signed AND encrypted: the certificate is only reachable with -k ──
+  if run -o out6 encsigned.eml >log6; then fail "encrypted mail without -k should exit 1"; fi
+  grep -q 'pass your own key with -k' log6 || fail "no -k hint for encrypted mail"
+  runp pw -o out6 -k me.p12 encsigned.eml >log6b || { cat log6b; fail "-k with .p12 failed"; }
+  cat log6b
+  [ "$(fp out6/alice@example.org.pem)" = "$(fp alice.pem)" ] || fail "decrypted signer cert wrong"
+  grep -q '(decrypted): signature verified$' log6b || fail "inner signature not verified"
+  runp pw -o out6l -k me-legacy.p12 encsigned.eml >log6l || { cat log6l; fail "-k with legacy .p12 failed"; }
+  [ "$(fp out6l/alice@example.org.pem)" = "$(fp alice.pem)" ] || fail "legacy .p12: wrong cert"
+  # A PEM key without passphrase opens without asking (there is no terminal here).
+  run -o out7 -k me.key encsigned.eml >log7 || { cat log7; fail "-k with PEM key failed"; }
+  [ "$(fp out7/alice@example.org.pem)" = "$(fp alice.pem)" ] || fail "PEM-key path: wrong cert"
+  # .p12 needing a passphrase, none given, no terminal: a clear error, no hang.
+  if timeout 30 env -i PATH=/var/empty HOME="$PWD" TMPDIR="$TMPDIR" \
+    "$script" -o out8 -k me.p12 encsigned.eml >log8 2>&1; then
+    fail "p12 without passphrase should fail"
+  fi
+  grep -q 'set SMIME_KEY_PASSPHRASE' log8 || { cat log8; fail "no passphrase hint"; }
+  # Wrong passphrase / encrypted to someone else / encrypted but unsigned.
+  if runp wrong -o out9 -k me.p12 encsigned.eml >log9 2>&1; then fail "wrong passphrase should fail"; fi
+  grep -q 'passphrase does not open me.p12' log9 || { cat log9; fail "wrong passphrase not reported"; }
+  if run -o out9 -k me.key notforme.eml >log10 2>&1; then fail "foreign mail should fail"; fi
+  grep -q 'not encrypted to me.key' log10 || { cat log10; fail "foreign mail not reported"; }
+  if run -o out9 -k me.key encplain.eml >log11 2>&1; then fail "unsigned encrypted should fail"; fi
+  grep -q 'encrypted but not signed' log11 || { cat log11; fail "unsigned encrypted not reported"; }
+
+  # ── 6. CLI contract ──
   run -h | grep -q '^Usage: smime-cert-from-mbox' || fail "-h"
   if run >/dev/null 2>&1; then fail "no arguments should fail"; fi
 

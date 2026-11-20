@@ -45,7 +45,7 @@ read anything else from the host.
 
 `theme-switcher` / `theme-set <scheme>` / `theme-current`, `gopass-launcher`, `gopass-switcher`,
 `gopass-current-store`, `gopass-selected`, `gopass-ssh-load <keyfile> [<entry>]`,
-`gopass-ssh-askpass`, `repo-sync` and `repo-sync-<instance>`, `smime-cert-from-mbox [-o DIR] MAILFILE…`
+`gopass-ssh-askpass`, `repo-sync` and `repo-sync-<instance>`, `smime-cert-from-mbox [-o DIR] [-k KEY] MAILFILE…`
 (see the README).
 
 SSH pinning (which key for which host) stays consumer data — in `~/.ssh/config` or

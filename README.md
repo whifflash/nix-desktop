@@ -133,6 +133,21 @@ from them carries it, but Evolution offers no "save certificate" button. `smime-
    the `.pem`. Evolution: **Edit → Preferences → Certificates → Contact Certificates → Import**.
    Thunderbird: **Settings → Privacy & Security → Manage Certificates → People → Import**.
 
+**Mail that is encrypted as well as signed.** The signature — and the certificate in it — sits
+*inside* the encryption, so from outside the mail shows neither. Pass your own private key with
+`-k` and the script decrypts first:
+
+```sh
+smime-cert-from-mbox -k my-key.p12 encrypted.mbox     # asks for the .p12 passphrase once
+```
+
+Export the key as a PKCS#12 backup — Evolution: **Preferences → Certificates → Your
+Certificates → Backup**; Thunderbird: **Manage Certificates → Your Certificates → Backup** —
+and delete that file again afterwards: it is your private key. A PEM key works too. The
+passphrase reaches openssl on a file descriptor, never on the command line
+(`SMIME_KEY_PASSPHRASE` overrides the prompt, for scripts). The decrypted mail only exists in
+the script's private temp directory (mode 0700), removed when it exits.
+
 What it checks, and what it does not:
 
 - It verifies the message **signature** (`openssl cms -verify -noverify`) and saves the
@@ -146,10 +161,13 @@ What it checks, and what it does not:
   **signature NOT verified**.
 - It never overwrites a different certificate: a second one for the same address gets its
   fingerprint appended to the file name.
+- For `-k` it loads OpenSSL's *legacy* provider: `.p12` backups from NSS-based clients often
+  use RC2-40/3DES, which OpenSSL 3 otherwise refuses — a right passphrase would look wrong.
+  This only widens what can be *read*.
 
 The script's tools are exactly its `runtimeInputs` (`home/apps/smime-cert/package.nix`); the
-flake check `smime-cert-from-mbox` signs test mails with a throwaway CA and runs it with
-nothing else on `PATH`.
+flake check `smime-cert-from-mbox` signs (and encrypts) test mails with a throwaway CA and
+runs it with nothing else on `PATH`.
 
 ## Developing
 
