@@ -38,13 +38,15 @@ read anything else from the host.
 | `dynamic.desktop.niri.workspaces` | list, `1`–`8` | — | Nth entry = Mod+N; keep name == position |
 | `dynamic.gopass.{stores,defaultStore}` | list/str, `~/.password-store` | `[gopass] stores/defaultStore` | all stores are searched by the bridge + SSH askpass |
 | `dynamic.gopass.browserBridge.enable` | bool, `true` | — | installs gopassbridge into enabled `programs.firefox` / `programs.chromium` |
+| `dynamic.smimeCert.enable` | bool, `true` | — | puts `smime-cert-from-mbox` on `PATH` |
 | `services.repo-sync.instances.<name>.{forge,baseUrl,destDir,environmentFile,sshHost,sshPort,intervalSec,randomizedDelaySec,logLevel,stateDir,enable}` | see module | `[repoSync.<name>] …` | `environmentFile` exports `TOKEN=…` at run time |
 
 ## Commands the modules put on `PATH`
 
 `theme-switcher` / `theme-set <scheme>` / `theme-current`, `gopass-launcher`, `gopass-switcher`,
 `gopass-current-store`, `gopass-selected`, `gopass-ssh-load <keyfile> [<entry>]`,
-`gopass-ssh-askpass`, `repo-sync` and `repo-sync-<instance>`.
+`gopass-ssh-askpass`, `repo-sync` and `repo-sync-<instance>`, `smime-cert-from-mbox [-o DIR] MAILFILE…`
+(see the README).
 
 SSH pinning (which key for which host) stays consumer data — in `~/.ssh/config` or
 `programs.ssh.extraConfig`:

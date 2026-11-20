@@ -76,7 +76,14 @@
           system,
           ...
         }:
+        let
+          smime-cert-from-mbox = pkgs.callPackage ./home/apps/smime-cert/package.nix { };
+        in
         {
+          # Also on PATH via home/apps; exposed so it runs without the modules:
+          #   nix run github:whifflash/nix-desktop#smime-cert-from-mbox -- signed.mbox
+          packages = { inherit smime-cert-from-mbox; };
+
           # `nix fmt`: nixfmt (RFC 166) for Nix, shfmt for shell — the same
           # formatters the consumers use, so shared files never churn on format.
           treefmt = {
@@ -98,6 +105,11 @@
           };
 
           checks = {
+            # Signs test mails with a throwaway CA and runs the script on them
+            # with an otherwise empty PATH (see the file).
+            smime-cert-from-mbox = pkgs.callPackage ./home/apps/smime-cert/test.nix {
+              inherit smime-cert-from-mbox;
+            };
             statix = pkgs.runCommand "statix" { nativeBuildInputs = [ pkgs.statix ]; } ''
               statix check ${self}
               touch $out

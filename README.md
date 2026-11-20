@@ -17,6 +17,8 @@ machine repo so the code lives in exactly one place:
   names survive a reboot. Ad-hoc tabs return via zellij's own serialization.
 - **repo-sync** — periodic "clone everything my token can see" for Gitea / GitLab / GitHub
   (systemd user timer on Linux, launchd agent on macOS).
+- **`smime-cert-from-mbox`** — saves the signer's S/MIME certificate from a signed mail
+  (mbox or `.eml`) for import into Evolution or Thunderbird.
 - **`config.toml` knobs** — a small normaliser (`lib.mkHostConfig`) plus two feed modules that
   turn a per-host TOML file into the options above.
 
@@ -111,11 +113,50 @@ create by hand still return, via zellij's own `session_serialization`. Two notes
   `zellij setup --check` validates semantics, not just KDL syntax — worth running after any
   config or theme change.
 
+## S/MIME certificate from a signed mail
+
+To send someone encrypted mail, your client needs their S/MIME certificate. A signed mail
+from them carries it, but Evolution offers no "save certificate" button. `smime-cert-from-mbox`
+(on `PATH` via `homeManagerModules.default`, `dynamic.smimeCert.enable`) extracts it:
+
+1. Save the signed mail. Evolution: select it, **File → Save as mbox…**. Thunderbird: open it,
+   **File → Save As → File…** (`.eml`).
+2. Run the script on it. Every message in an mbox is checked; unsigned ones are skipped.
+
+   ```sh
+   smime-cert-from-mbox signed.mbox            # writes <email>.pem to the current directory
+   smime-cert-from-mbox -o ~/certs a.mbox b.eml
+   nix run github:whifflash/nix-desktop#smime-cert-from-mbox -- signed.mbox   # without the modules
+   ```
+
+3. Compare the printed SHA-256 fingerprint with the sender over another channel, then import
+   the `.pem`. Evolution: **Edit → Preferences → Certificates → Contact Certificates → Import**.
+   Thunderbird: **Settings → Privacy & Security → Manage Certificates → People → Import**.
+
+What it checks, and what it does not:
+
+- It verifies the message **signature** (`openssl cms -verify -noverify`) and saves the
+  certificate that made it. `-noverify` skips the *chain* check — so a verified signature
+  proves the mail was signed with that certificate, not whose certificate it is. That is what
+  the fingerprint comparison is for.
+- mbox writers escape body lines starting with `From ` as `>From `, which breaks a detached
+  signature. The script retries with that undone.
+- If the signature still fails (altered mail, mangled export) it falls back to the
+  certificates embedded in the message, skips CA certificates, and labels the result
+  **signature NOT verified**.
+- It never overwrites a different certificate: a second one for the same address gets its
+  fingerprint appended to the file name.
+
+The script's tools are exactly its `runtimeInputs` (`home/apps/smime-cert/package.nix`); the
+flake check `smime-cert-from-mbox` signs test mails with a throwaway CA and runs it with
+nothing else on `PATH`.
+
 ## Developing
 
 ```sh
 nix fmt            # nixfmt + shfmt
-nix flake check    # statix, deadnix, shellcheck (repo-sync), eval-smoke on 26.05 AND unstable
+nix flake check    # statix, deadnix, shellcheck (repo-sync, smime-cert-from-mbox), the
+                   # smime-cert-from-mbox test, eval-smoke on 26.05 AND unstable
 ```
 
 In a consumer, iterate against a local checkout without pushing:
@@ -137,7 +178,7 @@ nixos/desktop/             wayland-common (tooling, keyring, polkit, greetd fall
 nixos/hostcfg-feed.nix     hostConfig → ui.*, programs.{sway,niri}.enable
 home/themes/               tokens, palette-lib, seed, theme-switcher, per-app wiring, palettes/
 home/desktop/              options (dynamic.desktop.*), sway, niri, waybar, swaync, swaylock, kanshi, flameshot
-home/apps/                 zellij, gopass
+home/apps/                 zellij, gopass, smime-cert (smime-cert-from-mbox: script, package, test)
 home/services/repo-sync    module + forge-agnostic sync.sh
 home/hostcfg-feed.nix      hostConfig → dynamic.*, services.repo-sync
 checks/                    eval-smoke stub system + assets

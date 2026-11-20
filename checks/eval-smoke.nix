@@ -158,6 +158,9 @@ let
     ))
     (expect "kanshi unit present" (h.systemd.user.services ? kanshi))
     (expect "zellij + swaync on" (h.programs.zellij.enable && h.services.swaync.enable))
+    (expect "smime-cert-from-mbox on PATH" (
+      lib.any (p: (p.name or "") == "smime-cert-from-mbox") h.home.packages
+    ))
   ];
 in
 assert ok;
