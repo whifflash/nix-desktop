@@ -47,7 +47,29 @@ in
     }
     // cfg.extraSessionVariables;
 
-    services.gnome.gnome-keyring.enable = true;
+    services = {
+      gnome.gnome-keyring.enable = true;
+      # Smart-card service used by AusweisApp with USB card readers.
+      pcscd.enable = true;
+
+      # Provide a greeter unless SDDM is supplying one. With a single WM tuigreet
+      # launches it directly; with several it shows a session chooser drawn from the
+      # same wayland-sessions SDDM would list.
+      greetd = lib.mkIf (!config.services.displayManager.sddm.enable) {
+        enable = true;
+        settings.default_session = {
+          user = "greeter";
+          command =
+            let
+              base = "${pkgs.tuigreet}/bin/tuigreet --time --time-format '%I:%M %p | %a • %h | %F'";
+            in
+            if lib.length cfg.sessionCommands == 1 then
+              "${base} --cmd ${lib.head cfg.sessionCommands}"
+            else
+              "${base} --remember --remember-session --sessions ${config.services.displayManager.sessionData.desktops}/share/wayland-sessions";
+        };
+      };
+    };
     # Auth prompts (Wi-Fi/VPN passwords via the polkit-gnome agent in home).
     # Harmless if a consumer also enables it globally.
     security.polkit.enable = true;
@@ -64,26 +86,10 @@ in
         pavucontrol
         networkmanagerapplet
         wdisplays
+        ausweisapp
       ])
       ++ cfg.extraPackages
       ++ [ pkgs.tuigreet ];
 
-    # Provide a greeter unless SDDM is supplying one. With a single WM tuigreet
-    # launches it directly; with several it shows a session chooser drawn from the
-    # same wayland-sessions SDDM would list.
-    services.greetd = lib.mkIf (!config.services.displayManager.sddm.enable) {
-      enable = true;
-      settings.default_session = {
-        user = "greeter";
-        command =
-          let
-            base = "${pkgs.tuigreet}/bin/tuigreet --time --time-format '%I:%M %p | %a • %h | %F'";
-          in
-          if lib.length cfg.sessionCommands == 1 then
-            "${base} --cmd ${lib.head cfg.sessionCommands}"
-          else
-            "${base} --remember --remember-session --sessions ${config.services.displayManager.sessionData.desktops}/share/wayland-sessions";
-      };
-    };
   };
 }

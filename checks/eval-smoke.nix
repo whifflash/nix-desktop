@@ -117,6 +117,9 @@ let
   ok = lib.all (x: x) [
     (expect "both WMs enabled" (c.programs.sway.enable && c.programs.niri.enable))
     (expect "greetd on when SDDM is off" c.services.greetd.enable)
+    (expect "AusweisApp + smart-card service on" (
+      c.services.pcscd.enable && lib.any (p: (p.pname or "") == "ausweisapp") c.environment.systemPackages
+    ))
     (expect "sessions: wrapped sway + niri only" (
       lib.sort lib.lessThan (map (p: p.name) c.services.displayManager.sessionPackages)
       == lib.sort lib.lessThan [
